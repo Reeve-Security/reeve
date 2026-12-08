@@ -1,7 +1,7 @@
 name: ci
 
 # Doc-only pushes (README + legal docs + docs/) skip CI to avoid paying for a
-# full Blacksmith build/test matrix on a prose change. Contract-checked docs
+# full build/test matrix on a prose change. Contract-checked docs
 # (schema/error-codes.md, SPEC.md, CONTRIBUTING.md, policies/README.md, tools/**)
 # and the .gitignore boundary are intentionally NOT ignored, so a change that
 # can break a CI contract still runs.
@@ -34,7 +34,7 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: gitleaks
     # GitHub-hosted (free for this public repo): a ~10s secret scan does not need
-    # Blacksmith hardware. Version stays pinned via .gitleaks-version (#35, #38).
+    # Runs on standard GitHub-hosted Linux. Version stays pinned via .gitleaks-version (#35, #38).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.0
@@ -157,7 +157,7 @@ jobs:
     name: check (${{ matrix.os }})
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON('{"include":[{"os":"ubuntu","runner":"blacksmith-4vcpu-ubuntu-2404"},{"os":"macos","runner":"blacksmith-6vcpu-macos-latest"}]}') }}
+      matrix: ${{ fromJSON('{"include":[{"os":"ubuntu","runner":"ubuntu-24.04"},{"os":"macos","runner":"macos-15"}]}') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.0
@@ -225,7 +225,7 @@ jobs:
   windows-release-smoke:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: windows release smoke
-    runs-on: blacksmith-4vcpu-windows-2025
+    runs-on: windows-2025
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.0
