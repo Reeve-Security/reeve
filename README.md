@@ -79,8 +79,9 @@ archive and installer names retain the `aibom-cli` prefix. Releases before
 this alias was introduced provide only `aibom-cli`; use that name with those
 archives.
 
-Scans default to CycloneDX 1.7. Use `--cyclonedx-version 1.5` or
-`--cyclonedx-version 1.6` for consumers that require an older specification.
+Scans default to CycloneDX 1.7. Consumers that do not yet accept 1.7 (for
+example, `grype` 0.114.0 or older) can pass `--cyclonedx-version 1.6` or
+`--cyclonedx-version 1.5`.
 All three formats include the AIBOM sidecar reference and digest. npm launchers
 emit npm package URLs, Python launchers emit PyPI package URLs, and direct or
 unrecognized commands omit the purl and mark `aibom:packageEcosystem` as
@@ -128,7 +129,7 @@ Every scan writes an output triplet:
 
 | File | What |
 |---|---|
-| `<scan>.cdx.json` | CycloneDX 1.5 SBOM, for the supply-chain scanners you already run |
+| `<scan>.cdx.json` | CycloneDX 1.7 SBOM (1.5 and 1.6 selectable via `--cyclonedx-version`), for the supply-chain scanners you already run |
 | `<scan>.aibom.json` | AIBOM sidecar: typed AI-agent evidence (declared vs observed, grants, provenance). Carries Rego policy verdicts when you add `--policy-check`. |
 | `<scan>.sigstore.json` or `<scan>.sigstore.fixture.json` | Sigstore bundle for real signed output, or a deterministic fixture placeholder when real signing is disabled or unavailable. Fixture bundles are not signed provenance; use `--sign-mode real` to require real signing. |
 
@@ -235,9 +236,11 @@ something a security team can audit and trust.
 was *observed*, and what a policy *flagged*, each with a file-level
 reference.
 
-**CycloneDX 1.5 output, so you don't build new tooling.** Most
+**CycloneDX 1.7 output (with 1.5 and 1.6 compatibility), so you don't build new tooling.** Most
 organizations already run supply-chain scanners (Grype, Dependency-Track,
-Snyk) that speak CycloneDX. Reeve emits a spec-valid CycloneDX 1.5 SBOM so
+Snyk) that speak CycloneDX. Reeve emits a spec-valid CycloneDX 1.7 SBOM by
+default (and supports `--cyclonedx-version 1.6` or `1.5` for older tools such
+as Grype 0.114.0) so
 the AI-agent layer drops into the pipeline you already operate.
 
 **An AIBOM sidecar, because there is no standard yet for AI-agent
