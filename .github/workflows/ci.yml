@@ -276,7 +276,7 @@ jobs:
       - name: Verify Windows binary aliases
         shell: pwsh
         run: |
-          $archive = Get-Item target/dist/aibom-cli-x86_64-pc-windows-msvc.zip
+          $archive = Get-Item target/distrib/aibom-cli-x86_64-pc-windows-msvc.zip
           $extract = Join-Path $env:RUNNER_TEMP "reeve-alias-smoke"
           Expand-Archive $archive.FullName -DestinationPath $extract
           $legacy = @(Get-ChildItem $extract -Filter aibom-cli.exe -Recurse)

@@ -1,7 +1,6 @@
 //! Pure projection of collected evidence into canonical AIBOM and CycloneDX bytes.
 use super::collect::{CollectedProvider, CollectedScan};
 use super::extension_deps::NpmDependency;
-use super::output::CycloneDxVersion;
 use super::redact_home_identity;
 use aibom_core::{
     AIBOM_SCHEMA_URL, AIBOM_SCHEMA_URL_V2, AIBOM_SCHEMA_URL_V3, AIBOM_SCHEMA_VERSION,
@@ -11,6 +10,43 @@ use aibom_core::{
 use anyhow::{Context, Result};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// CycloneDX output versions supported by the scanner.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CycloneDxVersion {
+    V1_5,
+    V1_6,
+    #[default]
+    V1_7,
+}
+
+impl CycloneDxVersion {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::V1_5 => "1.5",
+            Self::V1_6 => "1.6",
+            Self::V1_7 => "1.7",
+        }
+    }
+}
+
+impl std::fmt::Display for CycloneDxVersion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::str::FromStr for CycloneDxVersion {
+    type Err = &'static str;
+    fn from_str(value: &str) -> std::result::Result<Self, Self::Err> {
+        match value {
+            "1.5" => Ok(Self::V1_5),
+            "1.6" => Ok(Self::V1_6),
+            "1.7" => Ok(Self::V1_7),
+            _ => Err("expected CycloneDX version 1.5, 1.6, or 1.7"),
+        }
+    }
+}
 
 pub(super) struct SerializedScan {
     pub aibom_filename: String,

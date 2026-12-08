@@ -1,5 +1,6 @@
 //! File-producing compatibility API for MCP scans.
 pub use super::collect::{ProviderGroup, group_registrations};
+pub use super::serialize::CycloneDxVersion;
 use super::{collect, discovery, serialize};
 use crate::sensitive_data::{
     SensitiveDataScanOptions, write_sensitive_data_report, write_sensitive_data_sarif_report,
@@ -10,43 +11,6 @@ use chrono::{SecondsFormat, Utc};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
-
-/// CycloneDX output versions supported by the scanner.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum CycloneDxVersion {
-    V1_5,
-    V1_6,
-    #[default]
-    V1_7,
-}
-
-impl CycloneDxVersion {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::V1_5 => "1.5",
-            Self::V1_6 => "1.6",
-            Self::V1_7 => "1.7",
-        }
-    }
-}
-
-impl std::fmt::Display for CycloneDxVersion {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-impl std::str::FromStr for CycloneDxVersion {
-    type Err = &'static str;
-    fn from_str(value: &str) -> std::result::Result<Self, Self::Err> {
-        match value {
-            "1.5" => Ok(Self::V1_5),
-            "1.6" => Ok(Self::V1_6),
-            "1.7" => Ok(Self::V1_7),
-            _ => Err("expected CycloneDX version 1.5, 1.6, or 1.7"),
-        }
-    }
-}
 
 #[derive(Debug, Clone)]
 pub struct ScanArtifacts {

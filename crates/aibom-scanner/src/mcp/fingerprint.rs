@@ -240,9 +240,7 @@ fn package_identity(spec: &CommandSpec, package: &str) -> (String, Option<String
             let purl = package_to_purl(&name, version.as_deref());
             (name, version, purl)
         }
-        CommandSpec::Uvx { .. }
-        | CommandSpec::PipxRun { .. }
-        | CommandSpec::PythonModule { .. } => {
+        CommandSpec::Uvx { .. } | CommandSpec::PipxRun { .. } => {
             let (name, version) = match package.split_once("==") {
                 Some((name, version)) => (name.to_string(), Some(version.to_string())),
                 None => split_package_version(package),
@@ -369,7 +367,6 @@ mod tests {
                 "pkg:pypi/mcp-server@1.2.3",
             ),
             ("pipx", vec!["run", "mcp.server"], "pkg:pypi/mcp-server"),
-            ("python3", vec!["-m", "mcp_server"], "pkg:pypi/mcp-server"),
             (
                 "npx",
                 vec!["-y", "@mcp/server@1.2.3"],
@@ -380,6 +377,18 @@ mod tests {
             let identity = fingerprint(&provider(command, &args)).unwrap();
             assert_eq!(identity.purl.as_deref(), Some(expected), "{command}");
             assert_eq!(identity.bom_ref, expected);
+        }
+    }
+
+    #[test]
+    fn python_module_does_not_invent_pypi_purl() {
+        for (module, expected_ref) in [
+            ("http.server", "mcp:http-server"),
+            ("mcp_server", "mcp:mcp-server"),
+        ] {
+            let identity = fingerprint(&provider("python3", &["-m", module])).unwrap();
+            assert_eq!(identity.purl, None, "python3 -m {module}");
+            assert_eq!(identity.bom_ref, expected_ref);
         }
     }
 

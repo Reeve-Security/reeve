@@ -832,10 +832,19 @@ fn push_landlock_rule(rules: &mut Vec<LinuxLandlockRule>, path: PathBuf, allowed
         return;
     }
     if let Ok(file) = File::open(&path) {
+        let is_dir = file.metadata().map(|meta| meta.is_dir()).unwrap_or(false);
+        let effective_access = if is_dir {
+            allowed_access
+        } else {
+            allowed_access & LANDLOCK_ACCESS_FS_FILE_ALLOWED
+        };
+        if effective_access == 0 {
+            return;
+        }
         rules.push(LinuxLandlockRule {
             path,
             file,
-            allowed_access,
+            allowed_access: effective_access,
         });
     }
 }
@@ -1890,6 +1899,11 @@ const LANDLOCK_ACCESS_FS_REFER: u64 = 1 << 13;
 #[cfg(target_os = "linux")]
 const LANDLOCK_ACCESS_FS_TRUNCATE: u64 = 1 << 14;
 
+#[cfg(target_os = "linux")]
+const LANDLOCK_ACCESS_FS_FILE_ALLOWED: u64 = LANDLOCK_ACCESS_FS_EXECUTE
+    | LANDLOCK_ACCESS_FS_WRITE_FILE
+    | LANDLOCK_ACCESS_FS_READ_FILE
+    | LANDLOCK_ACCESS_FS_TRUNCATE;
 #[cfg(target_os = "linux")]
 const LANDLOCK_ACCESS_FS_READ_EXECUTE: u64 =
     LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR;
