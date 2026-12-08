@@ -95,7 +95,7 @@ assert "_fixture_note" in bundle["verificationMaterial"], list(bundle["verificat
 cdx_names = sorted(c["name"] for c in cdx["components"])
 assert cdx_names == ["cat", "true"], cdx_names
 bom_refs = sorted(c["bom-ref"] for c in aibom["aibom"]["components"])
-assert bom_refs == ["pkg:npm/cat", "pkg:npm/true"], bom_refs
+assert bom_refs == ["mcp:cat", "mcp:true"], bom_refs
 print("scan-invariants ok")
 PY
 

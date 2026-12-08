@@ -20,6 +20,7 @@ import hashlib
 import base64
 import pathlib
 import sys
+import uuid
 from typing import Optional
 
 SCANNER = {"name": "reeve", "version": "0.1.0"}
@@ -355,7 +356,7 @@ def write_positive_policy_fixture(spec: dict):
     cdx = {
         "bomFormat": "CycloneDX",
         "specVersion": "1.5",
-        "serialNumber": f"urn:uuid:fixture-{spec['scan_id']}",
+        "serialNumber": f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, 'reeve-policy-fixture:' + spec['scan_id'])}",
         "version": 1,
         "metadata": {"timestamp": "2026-04-24T00:00:00Z"},
         "components": [cdx_component],

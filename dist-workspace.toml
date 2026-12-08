@@ -10,6 +10,8 @@ ci = "github"
 # Blacksmith runner overrides are defined below after all top-level `dist` keys.
 # The installers to generate for each app
 installers = ["shell"]
+# Cargo discovers both aibom-cli and reeve in the aibom-cli package. Keep the
+# package name so existing archive and installer URLs remain compatible.
 # Target platforms to build apps for (Rust target-triple syntax).
 # Windows is a signed binary-distribution target.
 targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]

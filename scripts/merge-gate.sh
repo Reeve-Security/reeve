@@ -121,11 +121,11 @@ stage_dir="$(mktemp -d)"
 trap 'rm -rf "${artifacts_dir}" "${stage_dir}"' EXIT
 archive_root="${stage_dir}/aibom-cli-x86_64-unknown-linux-gnu"
 mkdir -p "${archive_root}"
-if [ ! -x target/debug/aibom-cli ]; then
-  cargo build -p aibom-cli || fail "could not build aibom-cli for the sensitive-data smoke"
-fi
-cp target/debug/aibom-cli "${archive_root}/aibom-cli"
-chmod +x "${archive_root}/aibom-cli"
+cargo build -p aibom-cli --bins || fail "could not build CLI binaries for the release smoke"
+for binary in aibom-cli reeve; do
+  cp "target/debug/${binary}" "${archive_root}/${binary}"
+  chmod +x "${archive_root}/${binary}"
+done
 tar -C "${stage_dir}" -cJf "${artifacts_dir}/aibom-cli-x86_64-unknown-linux-gnu.tar.xz" \
   aibom-cli-x86_64-unknown-linux-gnu
 python3 scripts/check-release-sensitive-data-flags.py "${artifacts_dir}" || fail "release sensitive-data flags"

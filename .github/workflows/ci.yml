@@ -166,7 +166,7 @@ jobs:
       # scripts/check-toolchain-contract.py fails CI if this drifts from it.
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # action pinned 2026-03-27
         with:
-          toolchain: 1.92.0
+          toolchain: 1.100.1
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2.8.1
@@ -234,7 +234,7 @@ jobs:
       # scripts/check-toolchain-contract.py fails CI if this drifts from it.
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # action pinned 2026-03-27
         with:
-          toolchain: 1.92.0
+          toolchain: 1.100.1
 
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2.8.1
         with:
@@ -272,3 +272,17 @@ jobs:
       - name: Build Windows release artifact
         shell: pwsh
         run: dist build --allow-dirty --print=linkage --output-format=json --artifacts=local --target=x86_64-pc-windows-msvc
+
+      - name: Verify Windows binary aliases
+        shell: pwsh
+        run: |
+          $archive = Get-Item target/dist/aibom-cli-x86_64-pc-windows-msvc.zip
+          $extract = Join-Path $env:RUNNER_TEMP "reeve-alias-smoke"
+          Expand-Archive $archive.FullName -DestinationPath $extract
+          $legacy = @(Get-ChildItem $extract -Filter aibom-cli.exe -Recurse)
+          $reeve = @(Get-ChildItem $extract -Filter reeve.exe -Recurse)
+          if ($legacy.Count -ne 1 -or $reeve.Count -ne 1) { throw "release archive must contain both CLI aliases" }
+          $legacyHelp = & $legacy[0].FullName scan --help | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "aibom-cli help failed" }
+          $reeveHelp = & $reeve[0].FullName scan --help | Out-String
+          if ($LASTEXITCODE -ne 0 -or $reeveHelp -ne $legacyHelp) { throw "CLI aliases differ" }

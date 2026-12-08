@@ -26,35 +26,7 @@ pub struct LocatedPackage {
     pub published_artifact: Option<PathBuf>,
 }
 
-pub struct NpmLocator;
-pub struct PnpmLocator;
-pub struct UvLocator;
-pub struct PipxLocator;
 pub struct SystemPathLocator;
-
-impl PackageLocator for NpmLocator {
-    fn locate(&self, _spec: &CommandSpec) -> Result<Option<LocatedPackage>> {
-        Ok(None)
-    }
-}
-
-impl PackageLocator for PnpmLocator {
-    fn locate(&self, _spec: &CommandSpec) -> Result<Option<LocatedPackage>> {
-        Ok(None)
-    }
-}
-
-impl PackageLocator for UvLocator {
-    fn locate(&self, _spec: &CommandSpec) -> Result<Option<LocatedPackage>> {
-        Ok(None)
-    }
-}
-
-impl PackageLocator for PipxLocator {
-    fn locate(&self, _spec: &CommandSpec) -> Result<Option<LocatedPackage>> {
-        Ok(None)
-    }
-}
 
 impl PackageLocator for SystemPathLocator {
     fn locate(&self, spec: &CommandSpec) -> Result<Option<LocatedPackage>> {
@@ -165,8 +137,7 @@ pub fn fingerprint(provider: &ToolProvider) -> Result<ProviderIdentity> {
                 Transport::Stdio(stdio) => {
                     let spec = parse_command(&stdio.command, &stdio.args);
                     let package = package_from_spec(&spec).unwrap_or_else(|| provider.name.clone());
-                    let (name, version) = split_package_version(&package);
-                    let purl = package_to_purl(&name, version.as_deref());
+                    let (name, version, purl) = package_identity(&spec, &package);
                     (name, version, purl, Some(spec), None)
                 }
                 Transport::HttpSse(http) => (
@@ -196,31 +167,22 @@ pub fn fingerprint(provider: &ToolProvider) -> Result<ProviderIdentity> {
     let mut entry_point = None;
     let mut entry_point_sha256 = None;
     let mut published_artifact_sha256 = None;
-    let mut published_artifact_reason =
-        Some("published artifact not found in local cache".to_string());
+    let mut published_artifact_reason = Some(
+        "published artifact unavailable; local package cache resolution is unsupported".to_string(),
+    );
 
-    if let Some(spec) = spec.as_ref() {
-        let locators: [&dyn PackageLocator; 5] = [
-            &SystemPathLocator,
-            &NpmLocator,
-            &PnpmLocator,
-            &UvLocator,
-            &PipxLocator,
-        ];
-        for locator in locators {
-            if let Some(located) = locator.locate(spec)? {
-                if let Some(path) = located.entry_point {
-                    let bytes = fs::read(&path)?;
-                    entry_point_sha256 = Some(sha256_hex(&bytes));
-                    entry_point = Some(path);
-                }
-                if let Some(path) = located.published_artifact {
-                    let bytes = fs::read(path)?;
-                    published_artifact_sha256 = Some(sha256_hex(&bytes));
-                    published_artifact_reason = None;
-                }
-                break;
-            }
+    if let Some(spec) = spec.as_ref()
+        && let Some(located) = SystemPathLocator.locate(spec)?
+    {
+        if let Some(path) = located.entry_point {
+            let bytes = fs::read(&path)?;
+            entry_point_sha256 = Some(sha256_hex(&bytes));
+            entry_point = Some(path);
+        }
+        if let Some(path) = located.published_artifact {
+            let bytes = fs::read(path)?;
+            published_artifact_sha256 = Some(sha256_hex(&bytes));
+            published_artifact_reason = None;
         }
     }
 
@@ -268,6 +230,50 @@ fn package_from_spec(spec: &CommandSpec) -> Option<String> {
             .and_then(|stem| stem.to_str())
             .map(str::to_string),
         CommandSpec::Unknown { .. } => None,
+    }
+}
+
+fn package_identity(spec: &CommandSpec, package: &str) -> (String, Option<String>, Option<String>) {
+    match spec {
+        CommandSpec::Npx { .. } | CommandSpec::PnpmDlx { .. } => {
+            let (name, version) = split_package_version(package);
+            let purl = package_to_purl(&name, version.as_deref());
+            (name, version, purl)
+        }
+        CommandSpec::Uvx { .. }
+        | CommandSpec::PipxRun { .. }
+        | CommandSpec::PythonModule { .. } => {
+            let (name, version) = match package.split_once("==") {
+                Some((name, version)) => (name.to_string(), Some(version.to_string())),
+                None => split_package_version(package),
+            };
+            // PyPI normalizes each run of '.', '_' and '-' to a single '-'.
+            let normalized = name
+                .split(['.', '_', '-'])
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join("-")
+                .to_ascii_lowercase();
+            let valid = !normalized.is_empty()
+                && name
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
+                && version.as_ref().is_none_or(|v| {
+                    !v.is_empty()
+                        && v.chars().all(|ch| {
+                            ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_' | '+' | '!')
+                        })
+                });
+            let purl = valid.then(|| match &version {
+                Some(version) => format!(
+                    "pkg:pypi/{normalized}@{}",
+                    version.replace('+', "%2B").replace('!', "%21")
+                ),
+                None => format!("pkg:pypi/{normalized}"),
+            });
+            (name, version, purl)
+        }
+        _ => (package.to_string(), None, None),
     }
 }
 
@@ -337,6 +343,76 @@ pub fn command_args(provider: &ToolProvider) -> Result<(&str, &[String])> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn provider(command: &str, args: &[&str]) -> ToolProvider {
+        ToolProvider {
+            name: "example".into(),
+            surface: "test".into(),
+            source_path: None,
+            discovery_source: Default::default(),
+            extension: None,
+            declared_tools: vec![],
+            transport: Transport::Stdio(aibom_core::StdioConfig {
+                command: command.into(),
+                args: args.iter().map(|arg| (*arg).into()).collect(),
+                env: Default::default(),
+            }),
+        }
+    }
+
+    #[test]
+    fn launcher_selects_package_ecosystem() {
+        for (command, args, expected) in [
+            (
+                "uvx",
+                vec!["MCP_Server==1.2.3"],
+                "pkg:pypi/mcp-server@1.2.3",
+            ),
+            ("pipx", vec!["run", "mcp.server"], "pkg:pypi/mcp-server"),
+            ("python3", vec!["-m", "mcp_server"], "pkg:pypi/mcp-server"),
+            (
+                "npx",
+                vec!["-y", "@mcp/server@1.2.3"],
+                "pkg:npm/%40mcp/server@1.2.3",
+            ),
+            ("pnpm", vec!["dlx", "mcp-server"], "pkg:npm/mcp-server"),
+        ] {
+            let identity = fingerprint(&provider(command, &args)).unwrap();
+            assert_eq!(identity.purl.as_deref(), Some(expected), "{command}");
+            assert_eq!(identity.bom_ref, expected);
+        }
+    }
+
+    #[test]
+    fn unresolved_command_has_no_invented_package_url() {
+        let identity = fingerprint(&provider("custom-server", &[])).unwrap();
+        assert_eq!(identity.purl, None);
+        assert_eq!(identity.bom_ref, "mcp:example");
+        assert!(
+            identity
+                .published_artifact_reason
+                .unwrap()
+                .contains("unsupported")
+        );
+    }
+
+    #[test]
+    fn direct_paths_are_hashed_without_inventing_an_ecosystem() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("server.js");
+        fs::write(&script, b"local executable").unwrap();
+        for source in [
+            provider(script.to_str().unwrap(), &[]),
+            provider("node", &[script.to_str().unwrap()]),
+        ] {
+            let identity = fingerprint(&source).unwrap();
+            assert_eq!(identity.purl, None);
+            assert_eq!(
+                identity.entry_point_sha256,
+                Some(sha256_hex(b"local executable"))
+            );
+        }
+    }
 
     #[test]
     fn parses_staged_command_specs() {

@@ -1,3 +1,6 @@
+mod cyclonedx;
+pub use cyclonedx::validate_cyclonedx;
+
 use aibom_core::{
     AIBOM_PREDICATE_TYPE, AIBOM_SUPPORTED_SCHEMA_VERSIONS, DSSE_PAYLOAD_TYPE, ErrorCode,
     IN_TOTO_STATEMENT_TYPE, ValidationStage, canonicalize_json, sha256_hex,
@@ -257,6 +260,7 @@ fn validate_schema_stage(
 
     if let Some(cdx) = cdx {
         validate_cdx_duplicate_external_refs(cdx)?;
+        validate_cyclonedx(cdx)?;
     }
 
     Ok(())

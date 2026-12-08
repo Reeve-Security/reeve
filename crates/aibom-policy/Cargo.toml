@@ -13,7 +13,6 @@ opa-wasm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
-wasmtime.workspace = true
 
 [build-dependencies]
 serde_json.workspace = true

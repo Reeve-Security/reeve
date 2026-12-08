@@ -1,7 +1,7 @@
 [package]
 name = "aibom-cli"
+default-run = "aibom-cli"
 description = "The inventory and trust layer for the AI supply chain"
-homepage = "https://github.com/Reeve-Security/reeve"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
