@@ -36,7 +36,7 @@ dependencies = [
 
 [[package]]
 name = "aibom-cli"
-version = "0.3.12"
+version = "0.4.0"
 dependencies = [
  "aibom-core",
  "aibom-policy",
@@ -58,7 +58,7 @@ dependencies = [
 
 [[package]]
 name = "aibom-core"
-version = "0.3.12"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -71,7 +71,7 @@ dependencies = [
 
 [[package]]
 name = "aibom-policy"
-version = "0.3.12"
+version = "0.4.0"
 dependencies = [
  "aibom-core",
  "anyhow",
@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "aibom-scanner"
-version = "0.3.12"
+version = "0.4.0"
 dependencies = [
  "aibom-core",
  "aibom-validator",
@@ -107,7 +107,7 @@ dependencies = [
 
 [[package]]
 name = "aibom-signer"
-version = "0.3.12"
+version = "0.4.0"
 dependencies = [
  "aibom-core",
  "anyhow",
@@ -120,7 +120,7 @@ dependencies = [
 
 [[package]]
 name = "aibom-validator"
-version = "0.3.12"
+version = "0.4.0"
 dependencies = [
  "aibom-core",
  "aibom-signer",
