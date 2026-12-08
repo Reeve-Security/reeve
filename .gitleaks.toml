@@ -14,6 +14,7 @@ paths = [
   # license-ID list trips the generic-api-key entropy rule (license names look
   # like keys). Upstream spec content, no secrets.
   '''^crates/aibom-scanner/tests/data/cyclonedx/''',
+  '''^crates/aibom-validator/schemas/cyclonedx/''',
 ]
 # The former whole-file exemptions for the conversation secret-detector source
 # (sensitive_data.rs / cli_e2e.rs) and the release smoke script were removed in

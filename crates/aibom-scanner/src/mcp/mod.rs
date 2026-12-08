@@ -1,10 +1,12 @@
 pub mod capabilities;
 pub mod client;
+mod collect;
 pub mod discovery;
 pub mod extension_deps;
 pub mod fingerprint;
 pub mod output;
 pub mod profile;
+mod serialize;
 
 use aibom_core::{
     BehaviorProfile, Capabilities, ProfileOptions, ProtocolAdapter, ProviderIdentity, Target,
@@ -15,7 +17,7 @@ use async_trait::async_trait;
 use std::path::Path;
 
 pub use output::{
-    ProviderGroup, ScanArtifacts, ScanOptions, group_registrations, scan_target,
+    CycloneDxVersion, ProviderGroup, ScanArtifacts, ScanOptions, group_registrations, scan_target,
     scan_target_with_options,
 };
 

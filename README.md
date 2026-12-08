@@ -25,8 +25,8 @@ Open source, runs locally. Nothing leaves the endpoint.
   behind them, saved "always allow" approvals, and opt-in secrets in chat
   logs, across Claude Desktop / Code / Cowork, Cursor, Codex, and other
   documented surfaces on macOS, Windows, and Linux.
-- **Speaks standards.** A CycloneDX 1.5 SBOM and an AIBOM sidecar on every
-  scan, with optional Rego policy findings and reports, all in formats your
+- **Speaks standards.** A CycloneDX 1.7 SBOM (with 1.5 and 1.6 compatibility)
+  and an AIBOM sidecar on every scan, with optional Rego policy findings and reports, all in formats your
   pipeline already ingests.
 - **Stays local and verifiable.** Reads config files by default, never
   executes agents unless you opt in, signs its releases with Sigstore, and
@@ -49,15 +49,13 @@ curl --proto '=https' --tlsv1.2 -LsSf \
   https://github.com/Reeve-Security/reeve/releases/latest/download/aibom-cli-installer.sh | sh
 ```
 
-The install script downloads the binary, verifies it with `cosign`, and only
-then installs it. Note this is trust-on-first-use: the script runs before it
-verifies anything, so piping it to your shell trusts the delivery path (HTTPS
-and GitHub release integrity) for that first step. For production or fleet
-rollouts, use the verified install below instead of piping to a shell.
+The convenience installer downloads and installs the release archive without
+Sigstore verification. For production or fleet rollouts, use the verified
+install below.
 
 Prefer not to pipe a script to your shell? Download the `.tar.xz` archive
 from the [latest release](https://github.com/Reeve-Security/reeve/releases/latest)
-and extract `aibom-cli`.
+and extract `reeve` (or the compatible `aibom-cli` binary).
 
 **Windows.** Download and extract the signed zip (no extra tooling required):
 
@@ -73,8 +71,22 @@ Or download the zip from the
 Scan an endpoint (reads config files only; does not run agents):
 
 ```bash
-aibom-cli scan --policy-check --output-dir ./reeve-out --sign-mode fixture
+reeve scan --policy-check --output-dir ./reeve-out --sign-mode fixture
 ```
+
+Both `reeve` and `aibom-cli` expose the same commands and exit codes. Release
+archive and installer names retain the `aibom-cli` prefix. Releases before
+this alias was introduced provide only `aibom-cli`; use that name with those
+archives.
+
+Scans default to CycloneDX 1.7. Consumers that do not yet accept 1.7 (for
+example, `grype` 0.114.0 or older) can pass `--cyclonedx-version 1.6` or
+`--cyclonedx-version 1.5`.
+All three formats include the AIBOM sidecar reference and digest. npm launchers
+emit npm package URLs, Python launchers emit PyPI package URLs, and direct or
+unrecognized commands omit the purl and mark `aibom:packageEcosystem` as
+`unresolved`. Local package cache resolution is not supported; direct executable
+hashing and MCPB npm dependency inventory remain available.
 
 By default Reeve scans your home directory and writes to `./out`; use
 `--target` and `--output-dir` to choose different paths. The output directory
@@ -93,7 +105,7 @@ disk.
 Turn the evidence into a readable report:
 
 ```bash
-aibom-cli report --aibom ./reeve-out/*.aibom.json --format html --output ./reeve-out/report.html
+reeve report --aibom ./reeve-out/*.aibom.json --format html --output ./reeve-out/report.html
 ```
 
 `report` renders one AIBOM sidecar to HTML. The `*.aibom.json` glob selects
@@ -101,10 +113,10 @@ the single sidecar a one-endpoint scan writes; if a directory holds several,
 pass the exact file path.
 
 To roll up several scan directories into one local fleet summary, use
-`aibom-cli fleet-report --evidence-dir <dir>`. `fleet-report` is a local
+`reeve fleet-report --evidence-dir <dir>`. `fleet-report` is a local
 rollup/report surface; it does not create signed provenance.
 
-For fleet evidence signing, use `aibom-cli fleet-manifest`. It creates the
+For fleet evidence signing, use `reeve fleet-manifest`. It creates the
 current collector-side manifest primitive for endpoint evidence: a manifest
 that indexes endpoint artifacts and can emit a real or fixture Sigstore bundle
 for the collector-side artifact. It is not endpoint-signed evidence. Endpoint
@@ -117,7 +129,7 @@ Every scan writes an output triplet:
 
 | File | What |
 |---|---|
-| `<scan>.cdx.json` | CycloneDX 1.5 SBOM, for the supply-chain scanners you already run |
+| `<scan>.cdx.json` | CycloneDX 1.7 SBOM (1.5 and 1.6 selectable via `--cyclonedx-version`), for the supply-chain scanners you already run |
 | `<scan>.aibom.json` | AIBOM sidecar: typed AI-agent evidence (declared vs observed, grants, provenance). Carries Rego policy verdicts when you add `--policy-check`. |
 | `<scan>.sigstore.json` or `<scan>.sigstore.fixture.json` | Sigstore bundle for real signed output, or a deterministic fixture placeholder when real signing is disabled or unavailable. Fixture bundles are not signed provenance; use `--sign-mode real` to require real signing. |
 
@@ -127,7 +139,7 @@ On request, never by default:
 |---|---|
 | Rego policy findings | `scan --policy-check` (written into the AIBOM sidecar) |
 | SARIF (sensitive-data findings) | `scan --sensitive-data-sarif` |
-| HTML report | `aibom-cli report` |
+| HTML report | `reeve report` |
 
 ## Verify your download
 
@@ -182,7 +194,7 @@ Run Reeve's structural checks, or use `cosign verify-blob` for full
 Fulcio/Rekor proof:
 
 ```bash
-aibom-cli verify ./reeve-out --verify-bundle-structure
+reeve verify ./reeve-out --verify-bundle-structure
 ```
 
 The old `--verify-crypto` spelling still works as a deprecated alias and
@@ -194,7 +206,7 @@ Execution and behavioral profiling are explicit and never default. A
 standard scan reads config files only and launches nothing.
 
 ```bash
-aibom-cli scan --target ~ \
+reeve scan --target ~ \
   --introspect-execute --introspect-execute-yes \
   --profile --profile-yes \
   --policy-check --output-dir ./reeve-out
@@ -224,9 +236,11 @@ something a security team can audit and trust.
 was *observed*, and what a policy *flagged*, each with a file-level
 reference.
 
-**CycloneDX 1.5 output, so you don't build new tooling.** Most
+**CycloneDX 1.7 output (with 1.5 and 1.6 compatibility), so you don't build new tooling.** Most
 organizations already run supply-chain scanners (Grype, Dependency-Track,
-Snyk) that speak CycloneDX. Reeve emits a spec-valid CycloneDX 1.5 SBOM so
+Snyk) that speak CycloneDX. Reeve emits a spec-valid CycloneDX 1.7 SBOM by
+default (and supports `--cyclonedx-version 1.6` or `1.5` for older tools such
+as Grype 0.114.0) so
 the AI-agent layer drops into the pipeline you already operate.
 
 **An AIBOM sidecar, because there is no standard yet for AI-agent

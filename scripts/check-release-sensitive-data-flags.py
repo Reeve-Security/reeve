@@ -20,6 +20,7 @@ SECRET = "AKIA" + "7Q4M2Z9X8C5N1P3R"
 SESSION_NAME = "ReleaseSmoke"
 SESSION_RELATIVE_PATH = Path(".claude") / "projects" / SESSION_NAME / "session.jsonl"
 HELP_FLAGS = (
+    "--cyclonedx-version",
     "--include-conversation-metadata",
     "--scan-conversation-secrets",
     "--conversation-rules-file",
@@ -62,19 +63,19 @@ def find_linux_archive(artifacts_dir: Path) -> Path:
     return matches[0]
 
 
-def extract_release_binary(archive: Path, temp_root: Path) -> Path:
+def extract_release_binary(archive: Path, temp_root: Path, name: str) -> Path:
     with tarfile.open(archive, mode="r:*") as bundle:
         bundle.extractall(temp_root)
     binaries = sorted(
         path
-        for path in temp_root.rglob("aibom-cli")
-        if path.is_file() and path.name == "aibom-cli"
+        for path in temp_root.rglob(name)
+        if path.is_file() and path.name == name
     )
     if not binaries:
-        fail(f"no aibom-cli binary found inside {archive.name}")
+        fail(f"no {name} binary found inside {archive.name}")
     if len(binaries) != 1:
-        fail(f"expected one aibom-cli binary in {archive.name}, found {len(binaries)}")
-    binary = temp_root / "aibom-cli-smoke-copy"
+        fail(f"expected one {name} binary in {archive.name}, found {len(binaries)}")
+    binary = temp_root / f"{name}-smoke-copy"
     binary.write_bytes(binaries[0].read_bytes())
     binary.chmod(0o755)
     return binary
@@ -165,10 +166,13 @@ def main() -> None:
     artifacts_dir = args.artifacts_dir.resolve()
     archive = find_linux_archive(artifacts_dir)
     with tempfile.TemporaryDirectory(prefix="reeve-release-smoke-") as temp_dir:
-        binary = extract_release_binary(archive, Path(temp_dir))
-        assert_help_flags(binary)
-        assert_metadata_scan(binary)
-        assert_secret_scan(binary)
+        binaries = [extract_release_binary(archive, Path(temp_dir), name) for name in ("aibom-cli", "reeve")]
+        if run_checked(str(binaries[0]), "scan", "--help").stdout != run_checked(str(binaries[1]), "scan", "--help").stdout:
+            fail("CLI aliases expose different scan help")
+        for binary in binaries:
+            assert_help_flags(binary)
+            assert_metadata_scan(binary)
+            assert_secret_scan(binary)
     print(f"PASS release sensitive-data smoke: {archive.name}")
 
 

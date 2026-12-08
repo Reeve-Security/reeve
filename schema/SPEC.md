@@ -19,7 +19,10 @@ AI Bill of Materials output.
 
 ## Output Model
 
-Reeve emits a CycloneDX 1.5 SBOM plus an AIBOM sidecar.
+Reeve emits a CycloneDX 1.7 SBOM plus an AIBOM sidecar by default.
+`scan --cyclonedx-version 1.5|1.6|1.7` selects the output version.
+Runtime validation uses the official vendored schemas for all three versions
+and resolves their references offline.
 
 CycloneDX carries standard software inventory fields: components,
 versions, purls, hashes, dependencies, and external references.

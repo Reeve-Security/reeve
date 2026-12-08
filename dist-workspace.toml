@@ -7,9 +7,11 @@ members = ["cargo:."]
 cargo-dist-version = "0.31.0"
 # CI backends to support
 ci = "github"
-# Blacksmith runner overrides are defined below after all top-level `dist` keys.
+# Standard GitHub-hosted runner overrides are defined below after all top-level `dist` keys.
 # The installers to generate for each app
 installers = ["shell"]
+# Cargo discovers both aibom-cli and reeve in the aibom-cli package. Keep the
+# package name so existing archive and installer URLs remain compatible.
 # Target platforms to build apps for (Rust target-triple syntax).
 # Windows is a signed binary-distribution target.
 targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
@@ -17,13 +19,13 @@ targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-apple-da
 # cargo-dist derives matrix.runner from this mapping during `dist plan`; the
 # generated release workflow intentionally keeps `runs-on: ${{ matrix.runner }}`.
 #
-# Keep the tiny OIDC-sensitive release host job on GitHub-hosted Linux in
-# .github/workflows/release.yml, but build platform archives on Blacksmith to
-# avoid GitHub-hosted macOS minute multipliers.
+# Use standard GitHub-hosted runners (free on public repositories). Linux builds
+# pin Ubuntu 22.04 for broad glibc compatibility, and x86_64-apple-darwin
+# cross-compiles on Apple Silicon macos-15.
 [dist.github-custom-runners]
 "global" = { runner = "ubuntu-latest", host = "x86_64-unknown-linux-gnu" }
-"aarch64-apple-darwin" = { runner = "blacksmith-6vcpu-macos-15", host = "aarch64-apple-darwin" }
-"aarch64-unknown-linux-gnu" = { runner = "blacksmith-4vcpu-ubuntu-2204-arm", host = "aarch64-unknown-linux-gnu" }
-"x86_64-apple-darwin" = { runner = "blacksmith-6vcpu-macos-15", host = "aarch64-apple-darwin" }
-"x86_64-pc-windows-msvc" = { runner = "blacksmith-4vcpu-windows-2025", host = "x86_64-pc-windows-msvc" }
-"x86_64-unknown-linux-gnu" = { runner = "blacksmith-4vcpu-ubuntu-2204", host = "x86_64-unknown-linux-gnu" }
+"aarch64-apple-darwin" = { runner = "macos-15", host = "aarch64-apple-darwin" }
+"aarch64-unknown-linux-gnu" = { runner = "ubuntu-22.04-arm", host = "aarch64-unknown-linux-gnu" }
+"x86_64-apple-darwin" = { runner = "macos-15", host = "aarch64-apple-darwin" }
+"x86_64-pc-windows-msvc" = { runner = "windows-2025", host = "x86_64-pc-windows-msvc" }
+"x86_64-unknown-linux-gnu" = { runner = "ubuntu-22.04", host = "x86_64-unknown-linux-gnu" }

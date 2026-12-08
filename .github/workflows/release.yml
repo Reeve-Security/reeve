@@ -138,7 +138,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # action pinned 2026-03-27
         if: ${{ !matrix.container }}
         with:
-          toolchain: 1.92.0
+          toolchain: 1.100.1
       # Generated cargo-dist container path: it installs rustup with no version
       # named on purpose. rustup's cargo shim reads rust-toolchain.toml in the
       # repo working directory, so every cargo/dist invocation below resolves to
@@ -247,7 +247,7 @@ jobs:
     if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.publishing == 'true' && (needs.build-global-artifacts.result == 'skipped' || needs.build-global-artifacts.result == 'success') && (needs.build-local-artifacts.result == 'skipped' || needs.build-local-artifacts.result == 'success') }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    # Keep artifact builds on Blacksmith, but publish from GitHub-hosted Linux.
+    # Publish from GitHub-hosted Linux for reliable OIDC/release upload availability.
     # This job is small and needs reliable OIDC/release upload availability.
     runs-on: "ubuntu-latest"
     permissions:

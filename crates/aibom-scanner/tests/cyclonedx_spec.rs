@@ -1,62 +1,14 @@
-//! Validates Reeve's emitted CycloneDX output against the OFFICIAL CycloneDX
-//! 1.5 JSON schema (bundled under tests/data/cyclonedx/). The format was proven
-//! spec-valid by external tooling on 2026-06-12; this committed test guards it
-//! from silent regression. Replaces the prior shallow `bomFormat == "CycloneDX"`
-//! check with full structural schema validation (components, purls, dependency
-//! graph, hashes, externalReferences).
-
-use aibom_core::Target;
-use aibom_scanner::scan_target;
-use jsonschema::{Retrieve, Uri, Validator};
+//! Offline conformance tests for every supported CycloneDX output version.
+use aibom_core::{Target, sha256_hex};
+use aibom_scanner::{CycloneDxVersion, ScanOptions, scan_target_with_options};
+use aibom_validator::validate_cyclonedx;
 use serde_json::Value;
 use std::fs;
-use std::sync::Arc;
 use tempfile::TempDir;
-
-const BOM_SCHEMA: &str = include_str!("data/cyclonedx/bom-1.5.schema.json");
-const SPDX_SCHEMA: &str = include_str!("data/cyclonedx/spdx.schema.json");
-const JSF_SCHEMA: &str = include_str!("data/cyclonedx/jsf-0.82.schema.json");
-
-/// Resolves the CycloneDX schema's external `$ref`s (`spdx.schema.json`,
-/// `jsf-0.82.schema.json`) to the locally bundled copies so validation runs
-/// fully offline against the real spec.
-struct BundledRetriever {
-    spdx: Arc<Value>,
-    jsf: Arc<Value>,
-}
-
-impl Retrieve for BundledRetriever {
-    fn retrieve(
-        &self,
-        uri: &Uri<String>,
-    ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
-        let s = uri.as_str();
-        if s.ends_with("spdx.schema.json") {
-            Ok((*self.spdx).clone())
-        } else if s.ends_with("jsf-0.82.schema.json") {
-            Ok((*self.jsf).clone())
-        } else {
-            Err(format!("unexpected external $ref during CycloneDX validation: {s}").into())
-        }
-    }
-}
-
-fn cyclonedx_validator() -> Validator {
-    let bom: Value = serde_json::from_str(BOM_SCHEMA).expect("bundled bom-1.5 schema parses");
-    let spdx: Value = serde_json::from_str(SPDX_SCHEMA).expect("bundled spdx schema parses");
-    let jsf: Value = serde_json::from_str(JSF_SCHEMA).expect("bundled jsf schema parses");
-    jsonschema::options()
-        .with_retriever(BundledRetriever {
-            spdx: Arc::new(spdx),
-            jsf: Arc::new(jsf),
-        })
-        .build(&bom)
-        .expect("CycloneDX 1.5 schema compiles")
-}
 
 /// Builds a Cowork target whose scan emits a CDX with: an extension component,
 /// plain + scoped (`%40`-encoded) npm dependency purls, and a dependency graph.
-fn scan_cowork_extension_cdx() -> Value {
+fn scan_cowork_extension_cdx(version: CycloneDxVersion) -> Value {
     let root = TempDir::new().unwrap();
     let out = TempDir::new().unwrap();
     let claude_root = root
@@ -118,62 +70,83 @@ fn scan_cowork_extension_cdx() -> Value {
 
     let artifacts = tokio::runtime::Runtime::new()
         .unwrap()
-        .block_on(scan_target(
+        .block_on(scan_target_with_options(
             &Target::filesystem(root.path().to_path_buf()),
             out.path(),
+            &ScanOptions {
+                cyclonedx_version: version,
+                ..ScanOptions::default()
+            },
         ))
         .unwrap();
-    serde_json::from_slice(&artifacts.cdx_bytes).unwrap()
+    let cdx: Value = serde_json::from_slice(&artifacts.cdx_bytes).unwrap();
+    let aibom: Value = serde_json::from_slice(&artifacts.aibom_bytes).unwrap();
+    let schema = match aibom["aibom"]["schemaVersion"].as_str().unwrap() {
+        "0.1.0" => "aibom-v0.1.0.json",
+        "0.2.0" => "aibom-v0.2.0.json",
+        "0.3.0" => "aibom-v0.3.0.json",
+        _ => unreachable!(),
+    };
+    aibom_validator::validate_artifacts(
+        Some(&artifacts.cdx_path),
+        &artifacts.aibom_path,
+        None::<&std::path::Path>,
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../schema")
+            .join(schema),
+    )
+    .unwrap();
+    for component in cdx["components"].as_array().unwrap() {
+        assert_eq!(
+            component["externalReferences"][0]["url"],
+            artifacts.aibom_path.file_name().unwrap().to_str().unwrap()
+        );
+        assert_eq!(
+            component["externalReferences"][0]["hashes"][0]["content"],
+            sha256_hex(&artifacts.aibom_bytes)
+        );
+    }
+    cdx
 }
 
 #[test]
-fn emitted_cyclonedx_validates_against_official_1_5_schema() {
-    let validator = cyclonedx_validator();
-    let cdx = scan_cowork_extension_cdx();
-
-    // Sanity: the fixture really produced the shapes we care about.
-    assert_eq!(cdx["bomFormat"], "CycloneDX");
-    assert_eq!(cdx["specVersion"], "1.5");
-    let purls: Vec<&str> = cdx["components"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|c| c["purl"].as_str())
-        .collect();
-    assert!(
-        purls.iter().any(|p| p.contains("%40babel")),
-        "fixture should emit a scoped (%40-encoded) purl: {purls:?}"
-    );
-
-    let errors: Vec<String> = validator.iter_errors(&cdx).map(|e| e.to_string()).collect();
-    assert!(
-        errors.is_empty(),
-        "emitted CycloneDX is NOT valid against the official 1.5 schema:\n{}",
-        errors.join("\n")
-    );
-}
-
-#[test]
-fn validator_rejects_broken_cyclonedx() {
-    // Negative control: prove the validator actually validates structure, so the
-    // positive test above cannot pass vacuously.
-    let validator = cyclonedx_validator();
-    let cdx = scan_cowork_extension_cdx();
-    assert!(validator.is_valid(&cdx), "baseline must be valid");
-
-    // Break the component `type` enum (schema enumerates allowed values).
-    let mut cdx_bad_type = cdx.clone();
-    cdx_bad_type["components"][0]["type"] = Value::String("not-a-real-type".to_string());
-    assert!(
-        !validator.is_valid(&cdx_bad_type),
-        "validator must reject a component with a type outside the schema enum"
-    );
-
-    // Remove a required top-level field.
-    let mut cdx_no_format = cdx.clone();
-    cdx_no_format.as_object_mut().unwrap().remove("bomFormat");
-    assert!(
-        !validator.is_valid(&cdx_no_format),
-        "validator must reject a CDX missing the required bomFormat field"
-    );
+fn emitted_cyclonedx_validates_against_each_official_schema() {
+    for version in [
+        CycloneDxVersion::V1_5,
+        CycloneDxVersion::V1_6,
+        CycloneDxVersion::V1_7,
+    ] {
+        let cdx = scan_cowork_extension_cdx(version);
+        assert_eq!(cdx["bomFormat"], "CycloneDX");
+        assert_eq!(cdx["specVersion"], version.as_str());
+        assert_eq!(
+            cdx["$schema"],
+            format!("http://cyclonedx.org/schema/bom-{version}.schema.json")
+        );
+        assert_eq!(cdx["metadata"]["tools"]["components"][0]["name"], "reeve");
+        let components = cdx["components"].as_array().unwrap();
+        assert!(
+            components
+                .iter()
+                .any(|c| c["purl"].as_str().is_some_and(|p| p.contains("%40babel")))
+        );
+        let refs: std::collections::BTreeSet<_> = components
+            .iter()
+            .map(|c| c["bom-ref"].as_str().unwrap())
+            .collect();
+        assert_eq!(refs.len(), components.len());
+        for edge in cdx["dependencies"].as_array().unwrap() {
+            assert!(refs.contains(edge["ref"].as_str().unwrap()));
+            for dependency in edge["dependsOn"].as_array().unwrap() {
+                assert!(refs.contains(dependency.as_str().unwrap()));
+            }
+        }
+        validate_cyclonedx(&cdx).unwrap();
+        let mut broken = cdx.clone();
+        broken["components"][0]["type"] = Value::String("not-a-real-type".into());
+        assert!(validate_cyclonedx(&broken).is_err());
+        let mut broken = cdx;
+        broken.as_object_mut().unwrap().remove("bomFormat");
+        assert!(validate_cyclonedx(&broken).is_err());
+    }
 }
